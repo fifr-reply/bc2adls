@@ -21,5 +21,6 @@ permissionset 82563 "ADLSE - API"
                   page "ADLSE CurrentSession API" = X,
                   page "ADLSE Run API v12" = X,
                   codeunit "ADLSE External Events Helper" = X,
-                  codeunit "ADLSE External Events" = X;
+                  codeunit "ADLSE External Events" = X,
+                  codeunit "ADLSE FieldRef Wrapper" = X;
 }

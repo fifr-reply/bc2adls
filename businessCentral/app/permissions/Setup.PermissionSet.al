@@ -31,6 +31,7 @@ permissionset 82560 "ADLSE - Setup"
                   codeunit "ADLSE Credentials" = X,
                   codeunit "ADLSE Setup" = X,
                   codeunit "ADLSE Installer" = X,
+                  codeunit "ADLSE FieldRef Wrapper" = X,
                   page "ADLSE Setup Tables" = X,
                   page "ADLSE Setup Fields" = X,
                   page "ADLSE Setup" = X,

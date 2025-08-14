@@ -44,6 +44,7 @@ codeunit 82566 "ADLSE CDM Util" // Refer Common Data Model https://docs.microsof
         ADLSESetup: Record "ADLSE Setup";
         ADLSEUtil: Codeunit "ADLSE Util";
         ADLSEExecute: Codeunit "ADLSE Execute";
+        FieldRefWrapper: Codeunit "ADLSE FieldRef Wrapper";
         RecordRef: RecordRef;
         SystemIdFieldRef: FieldRef;
         FieldRef: FieldRef;
@@ -53,6 +54,7 @@ codeunit 82566 "ADLSE CDM Util" // Refer Common Data Model https://docs.microsof
         Columns: JsonArray;
         Column: JsonObject;
         SchemaDefinition: JsonObject;
+        FieldName: Text;
     begin
         //Must be systemId and $Company because of the deleted record table
         RecordRef.Open(TableID);
@@ -66,15 +68,20 @@ codeunit 82566 "ADLSE CDM Util" // Refer Common Data Model https://docs.microsof
 
         ADLSESetup.GetSingleton();
         foreach FieldId in FieldIdList do begin
-            FieldRef := RecordRef.Field(FieldId);
+            FieldRefWrapper.Init(RecordRef, FieldId);
+            FieldRef := FieldRefWrapper.GetFieldRef();
+            if not FieldRefWrapper.IsRemovedField() then
+                FieldName := ADLSEUtil.GetDataLakeCompliantFieldName(FieldRef)
+            else
+                FieldName := ADLSEUtil.GetDataLakeCompliantFieldName(FieldRefWrapper.Name(), FieldRefWrapper.Number());
             Clear(Column);
-            Column.Add('Name', ADLSEUtil.GetDataLakeCompliantFieldName(FieldRef));
+            Column.Add('Name', FieldName);
             if ADLSESetup."Storage Type" = ADLSESetup."Storage Type"::"Open Mirroring" then begin
-                Column.Add('DataType', GetOpenMirrorDataFormat(FieldRef.Type));
-                if (FieldRef.Number <> RecordRef.SystemIdNo()) and (GetOpenMirrorDataFormat(FieldRef.Type) <> GetCDMDataFormat_String()) then
+                Column.Add('DataType', GetOpenMirrorDataFormat(FieldRefWrapper.Type()));
+                if (FieldRefWrapper.Number() <> RecordRef.SystemIdNo()) and (GetOpenMirrorDataFormat(FieldRefWrapper.Type()) <> GetCDMDataFormat_String()) then
                     Column.Add('IsNullable', true);
             end else
-                Column.Add('DataType', GetFabricDataFormat(FieldRef.Type));
+                Column.Add('DataType', GetFabricDataFormat(FieldRefWrapper.Type()));
             Columns.Add(Column);
         end;
 
@@ -159,30 +166,37 @@ codeunit 82566 "ADLSE CDM Util" // Refer Common Data Model https://docs.microsof
     var
         ADLSESetup: Record "ADLSE Setup";
         ADLSEUtil: Codeunit "ADLSE Util";
+        FieldRefWrapper: Codeunit "ADLSE FieldRef Wrapper";
         RecordRef: RecordRef;
         FieldRef: FieldRef;
         FieldId: Integer;
         FieldLength: Integer;
         DataFormat: Text;
         AppliedTraits: JsonArray;
+        FieldName: Text;
     begin
         RecordRef.Open(TableID);
         foreach FieldId in FieldIdList do begin
-            FieldRef := RecordRef.Field(FieldId);
-            GetCDMAttributeDetails(FieldRef.Type, DataFormat, AppliedTraits);
-            FieldLength := FieldRef.Length;
-            if FieldRef.Type = FieldRef.Type::Option then
+            FieldRefWrapper.Init(RecordRef, FieldId);
+            FieldRef := FieldRefWrapper.GetFieldRef();
+            if not FieldRefWrapper.IsRemovedField() then
+                FieldName := ADLSEUtil.GetDataLakeCompliantFieldName(FieldRef)
+            else
+                FieldName := ADLSEUtil.GetDataLakeCompliantFieldName(FieldRefWrapper.Name(), FieldRefWrapper.Number());
+            GetCDMAttributeDetails(FieldRefWrapper.Type(), DataFormat, AppliedTraits);
+            FieldLength := FieldRefWrapper.Length();
+            if FieldRefWrapper.Type() = FieldRef.Type::Option then
                 FieldLength := EnumValueMaxLength();
-            if FieldRef.Type = FieldRef.Type::Decimal then
+            if FieldRefWrapper.Type() = FieldRef.Type::Decimal then
                 FieldLength := 15; // 15 is the default max number of digits. FieldRef.Length is giving the wrong number back for decimal
             Result.Add(
                 CreateAttributeJson(
-                    ADLSEUtil.GetDataLakeCompliantFieldName(FieldRef),
+                    FieldName,
                     DataFormat,
-                    FieldRef.Name,
+                    FieldRefWrapper.Name(),
                     AppliedTraits,
                     FieldLength,
-                    IsPrimaryKeyField(RecordRef.Number, FieldRef.Number)
+                    IsPrimaryKeyField(RecordRef.Number, FieldRefWrapper.Number())
                 ));
         end;
         ADLSESetup.GetSingleton();

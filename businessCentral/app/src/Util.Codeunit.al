@@ -162,12 +162,17 @@ codeunit 82564 "ADLSE Util"
 
     procedure GetDataLakeCompliantFieldName(TableID: Integer; FieldID: Integer): Text
     var
+        FieldRefWrapper: Codeunit "ADLSE FieldRef Wrapper";
         RecRef: RecordRef;
         FieldRef: FieldRef;
     begin
         RecRef.Open(TableID);
-        FieldRef := RecRef.Field(FieldID);
-        exit(GetDataLakeCompliantFieldName(FieldRef));
+        FieldRefWrapper.Init(RecRef, FieldID);
+        FieldRef := FieldRefWrapper.GetFieldRef();
+        if not FieldRefWrapper.IsRemovedField() then
+            exit(GetDataLakeCompliantFieldName(FieldRef))
+        else
+            exit(GetDataLakeCompliantFieldName(FieldRefWrapper.Name(), FieldRefWrapper.Number()));
     end;
 
     procedure GetDataLakeCompliantFieldName(FieldRef: FieldRef): Text
@@ -196,6 +201,11 @@ codeunit 82564 "ADLSE Util"
                 exit(StrSubstNo(ConcatNameIdTok, GetDataLakeCompliantName(NameToUse), FieldRef.Number));
         end else
             exit(StrSubstNo(ConcatNameIdTok, GetDataLakeCompliantName(NameToUse), FieldRef.Number));
+    end;
+
+    procedure GetDataLakeCompliantFieldName(FieldName: Text; FieldNumber: Integer): Text
+    begin
+        exit(StrSubstNo(ConcatNameIdTok, GetDataLakeCompliantName(FieldName), FieldNumber));
     end;
 
     procedure GetTableName(TableID: Integer) TableName: Text
@@ -377,6 +387,7 @@ codeunit 82564 "ADLSE Util"
     var
         ADLSESetup: Record "ADLSE Setup";
         ADLSECDMUtil: Codeunit "ADLSE CDM Util";
+        FieldRefWrapper: Codeunit "ADLSE FieldRef Wrapper";
         FieldRef: FieldRef;
         FieldID: Integer;
         FieldsAdded: Integer;
@@ -388,15 +399,20 @@ codeunit 82564 "ADLSE Util"
         ADLSESetup.GetSingleton();
 
         foreach FieldID in FieldIdList do begin
-            FieldRef := RecordRef.Field(FieldID);
+            FieldRefWrapper.Init(RecordRef, FieldID);
+            FieldRef := FieldRefWrapper.GetFieldRef();
+            if not FieldRefWrapper.IsRemovedField() then
+                FieldTextValue := GetDataLakeCompliantFieldName(FieldRef)
+            else
+                FieldTextValue := GetDataLakeCompliantFieldName(FieldRefWrapper.Name(), FieldRefWrapper.Number());
 
-            FieldTextValue := GetDataLakeCompliantFieldName(FieldRef);
             if FieldsAdded = 0 then
                 Payload.Append(FieldTextValue)
             else
                 Payload.Append(StrSubstNo(CommaPrefixedTok, FieldTextValue));
             FieldsAdded += 1;
         end;
+
         if IsTablePerCompany(RecordRef.Number) then
             Payload.Append(StrSubstNo(CommaPrefixedTok, ADLSECDMUtil.GetCompanyFieldName()));
 
@@ -414,6 +430,7 @@ codeunit 82564 "ADLSE Util"
     var
         ADLSESetup: Record "ADLSE Setup";
         ADLSETableLastTimestamp: Record "ADLSE Table Last Timestamp";
+        FieldRefWrapper: Codeunit "ADLSE FieldRef Wrapper";
         FieldRef: FieldRef;
         SystemCreatedAtNoFieldref: FieldRef;
         SystemModifiedAtNoFieldref: FieldRef;
@@ -433,9 +450,13 @@ codeunit 82564 "ADLSE Util"
         FieldsAdded := 0;
 
         foreach FieldID in FieldIdList do begin
-            FieldRef := RecordRef.Field(FieldID);
+            FieldRefWrapper.Init(RecordRef, FieldID);
+            FieldRef := FieldRefWrapper.GetFieldRef();
+            if not FieldRefWrapper.IsRemovedField() then
+                FieldTextValue := ConvertFieldToText(FieldRef)
+            else
+                FieldTextValue := Format(FieldRefWrapper.GetRemovedFieldValue());
 
-            FieldTextValue := ConvertFieldToText(FieldRef);
             if FieldsAdded = 0 then
                 Payload.Append(FieldTextValue)
             else

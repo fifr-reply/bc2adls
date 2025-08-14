@@ -36,6 +36,7 @@ permissionset 82561 "ADLSE - Execute"
                   codeunit "ADLSE Execute" = X,
                   codeunit "ADLSE Execution" = X,
                   codeunit "ADLSE Wrapper Execute" = X,
+                  codeunit "ADLSE FieldRef Wrapper" = X,
                   report "ADLSE Seek Data" = X,
                   xmlport "BC2ADLS Export" = X;
 }
