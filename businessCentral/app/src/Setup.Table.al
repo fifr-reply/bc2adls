@@ -234,6 +234,11 @@ table 82560 "ADLSE Setup"
             ToolTip = 'Specifies that table and field IDs will only be used in names if duplicates exist.';
             InitValue = false;
         }
+        field(85; "Use Old Schema on Error"; Boolean)
+        {
+            Caption = 'Use Old Schema on Error';
+            ToolTip = 'Specifies if, in case of errors due to schema mismatch, export should continue with the previously synchronized schema. Removed fields will be blank (empty string) in the payload.';
+        }
     }
 
     keys

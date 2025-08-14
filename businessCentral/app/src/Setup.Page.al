@@ -146,6 +146,7 @@ page 82560 "ADLSE Setup"
                     field("Use IDs for Duplicates Only"; Rec."Use IDs for Duplicates Only")
                     {
                     }
+                    field("Use Old Schema on Error"; Rec."Use Old Schema on Error") { }
                     field("Delete Table"; Rec."Delete Table")
                     {
                         Editable = not this.FabricOpenMirroring;

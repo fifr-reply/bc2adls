@@ -250,6 +250,7 @@ codeunit 82566 "ADLSE CDM Util" // Refer Common Data Model https://docs.microsof
 
     procedure CheckChangeInEntities(EntityContentOld: JsonObject; EntityContentNew: JsonObject; EntityName: Text)
     var
+        ADLSESetup: Record "ADLSE Setup";
         ADLSEUtil: Codeunit "ADLSE Util";
         OldAttributes: JsonArray;
         OldAttribute: JsonToken;
@@ -282,8 +283,11 @@ codeunit 82566 "ADLSE CDM Util" // Refer Common Data Model https://docs.microsof
                     break;
                 end;
 
-            if not OldAttributeFound then
-                Error(ExistingFieldCannotBeRemovedErr, OldAttributeName, EntityName);
+            if not OldAttributeFound then begin
+                ADLSESetup.GetSingleton();
+                if not ADLSESetup."Use Old Schema on Error" then
+                    Error(ExistingFieldCannotBeRemovedErr, OldAttributeName, EntityName);
+            end;
         end;
     end;
 
@@ -499,5 +503,22 @@ codeunit 82566 "ADLSE CDM Util" // Refer Common Data Model https://docs.microsof
     local procedure EnumValueMaxLength(): Integer
     begin
         exit(100); //based on the Enum Translation Lang Table
+    end;
+
+    procedure GetHeaderList(EntityContent: JsonObject) Result: List of [Text]
+    var
+        ADLSEUtil: Codeunit "ADLSE Util";
+        Attributes: JsonArray;
+        Attribute: JsonToken;
+        TempToken: JsonToken;
+        AttributeName: Text;
+    begin
+        if EntityContent.SelectToken('definitions[0].hasAttributes', TempToken) then
+            Attributes := TempToken.AsArray();
+
+        foreach Attribute in Attributes do begin
+            AttributeName := ADLSEUtil.GetTextValueForKeyInJson(Attribute.AsObject(), 'name');
+            Result.Add(AttributeName);
+        end;
     end;
 }

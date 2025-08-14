@@ -8,6 +8,7 @@ codeunit 82562 "ADLSE Communication"
         ADLSECredentials: Codeunit "ADLSE Credentials";
         TableID: Integer;
         FieldIdList: List of [Integer];
+        HeaderValuesList: List of [Text];
         DataBlobPath: Text;
         DataBlobBlockIDs: List of [Text];
         BlobContentLength: Integer;
@@ -96,27 +97,32 @@ codeunit 82562 "ADLSE Communication"
 
     procedure CheckEntity(CdmDataFormat: Enum "ADLSE CDM Format"; var EntityJsonNeedsUpdate: Boolean; var ManifestJsonsNeedsUpdate: Boolean; SchemaUpdate: Boolean)
     var
+        ADLSESetup: Record "ADLSE Setup";
         ADLSECdmUtil: Codeunit "ADLSE CDM Util";
         ADLSEGen2Util: Codeunit "ADLSE Gen 2 Util";
         ADLSEExecution: Codeunit "ADLSE Execution";
+        EntityOldJson: JsonObject;
         OldJson: JsonObject;
         NewJson: JsonObject;
         BlobExists: Boolean;
         BlobEntityPath: Text;
+        FallbackOnOldSchema: Boolean;
     begin
+        Clear(HeaderValuesList);
+
         // check entity
         EntityJson := ADLSECdmUtil.CreateEntityContent(TableID, FieldIdList);
         BlobEntityPath := StrSubstNo(CorpusJsonPathTxt, StrSubstNo(EntityManifestNameTemplateTxt, EntityName));
-        OldJson := ADLSEGen2Util.GetBlobContent(GetBaseUrl() + BlobEntityPath, ADLSECredentials, BlobExists);
+        EntityOldJson := ADLSEGen2Util.GetBlobContent(GetBaseUrl() + BlobEntityPath, ADLSECredentials, BlobExists);
         if BlobExists and not SchemaUpdate then
-            ADLSECdmUtil.CheckChangeInEntities(OldJson, EntityJson, EntityName);
-        if not ADLSECdmUtil.CompareEntityJsons(OldJson, EntityJson) then begin
+            ADLSECdmUtil.CheckChangeInEntities(EntityOldJson, EntityJson, EntityName);
+        if not ADLSECdmUtil.CompareEntityJsons(EntityOldJson, EntityJson) then begin
             if EmitTelemetry then
                 ADLSEExecution.Log('ADLSE-028', GetLastErrorText() + GetLastErrorCallStack(), Verbosity::Warning);
             ClearLastError();
 
             EntityJsonNeedsUpdate := true;
-            JsonsDifferent(OldJson, EntityJson); // to log the difference
+            JsonsDifferent(EntityOldJson, EntityJson); // to log the difference
         end;
 
         // check manifest. Assume that if the data manifest needs change, the delta manifest will also need be updated
@@ -125,6 +131,14 @@ codeunit 82562 "ADLSE Communication"
         ManifestJsonsNeedsUpdate := JsonsDifferent(OldJson, NewJson);
 
         if not SchemaUpdate then begin
+            ADLSESetup.GetSingleton();
+            // if "Use Old Schema on Error" is set, use the old schema and silently continue despite EntityJsonNeedsUpdate
+            FallbackOnOldSchema := EntityJsonNeedsUpdate and ADLSESetup."Use Old Schema on Error";
+            EntityJsonNeedsUpdate := EntityJsonNeedsUpdate and (not ADLSESetup."Use Old Schema on Error");
+
+            if FallbackOnOldSchema then
+                HeaderValuesList := ADLSECdmUtil.GetHeaderList(EntityOldJson);
+
             if EntityJsonNeedsUpdate then
                 Error(EntitySchemaChangedErr, EntityName, ExportOfSchemaNotPerformendTxt);
             if ManifestJsonsNeedsUpdate then
@@ -240,15 +254,18 @@ codeunit 82562 "ADLSE Communication"
     var
         ADLSEUtil: Codeunit "ADLSE Util";
         RecordPayLoad: Text;
+        CsvHeader: Text;
     begin
         if NumberOfFlushes = 50000 then // https://docs.microsoft.com/en-us/rest/api/storageservices/put-block#remarks
             Error(CannotAddedMoreBlocksErr);
 
+        CsvHeader := HeaderValuesList.Count() = 0 ? ADLSEUtil.CreateCsvHeader(RecordRef, FieldIdList) : ADLSEUtil.CreateCsvHeader(HeaderValuesList);
+
         // Add headers into the existing Payload
         if (DataBlobCreated) and (Payload.Length() <> 0) then
-            Payload.Insert(1, ADLSEUtil.CreateCsvHeader(RecordRef, FieldIdList));
+            Payload.Insert(1, CsvHeader);
 
-        RecordPayLoad := ADLSEUtil.CreateCsvPayload(RecordRef, FieldIdList, Payload.Length() = 0, Deletes);
+        RecordPayLoad := ADLSEUtil.CreateCsvPayload(RecordRef, FieldIdList, Payload.Length() = 0, Deletes, CsvHeader);
         // check if payload exceeds the limit
         if Payload.Length() + StrLen(RecordPayLoad) + 2 > MaxPayloadSize() then begin // the 2 is to account for new line characters
             if Payload.Length() = 0 then

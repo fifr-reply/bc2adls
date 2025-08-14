@@ -426,7 +426,27 @@ codeunit 82564 "ADLSE Util"
         RecordPayload := Payload.ToText();
     end;
 
-    procedure CreateCsvPayload(RecordRef: RecordRef; FieldIdList: List of [Integer]; AddHeaders: Boolean; Deletes: Boolean) RecordPayload: Text
+    procedure CreateCsvHeader(NameList: List of [Text]) RecordPayload: Text
+    var
+        FieldsAdded: Integer;
+        Name: Text;
+        Payload: TextBuilder;
+    begin
+        FieldsAdded := 0;
+
+        foreach Name in NameList do begin
+            if FieldsAdded = 0 then
+                Payload.Append(Name)
+            else
+                Payload.Append(StrSubstNo(CommaPrefixedTok, Name));
+            FieldsAdded += 1;
+        end;
+
+        Payload.AppendLine();
+        RecordPayload := Payload.ToText();
+    end;
+
+    procedure CreateCsvPayload(RecordRef: RecordRef; FieldIdList: List of [Integer]; AddHeaders: Boolean; Deletes: Boolean; CsvHeader: Text) RecordPayload: Text
     var
         ADLSESetup: Record "ADLSE Setup";
         ADLSETableLastTimestamp: Record "ADLSE Table Last Timestamp";
@@ -441,7 +461,7 @@ codeunit 82564 "ADLSE Util"
         Payload: TextBuilder;
     begin
         if AddHeaders then
-            Payload.Append(CreateCsvHeader(RecordRef, FieldIdList));
+            Payload.Append(CsvHeader);
 
         ADLSESetup.GetSingleton();
         if ADLSESetup."Delivered DateTime" then
