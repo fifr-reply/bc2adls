@@ -24,19 +24,44 @@ codeunit 82573 "ADLSE Clear Tracked Deletions"
         ADLSETable: Record "ADLSE Table";
         ADLSETableLastTimestamp: Record "ADLSE Table Last Timestamp";
         ADLSEDeletedRecord: Record "ADLSE Deleted Record";
+        LastEntryNo: BigInteger;
     begin
         ADLSETable.SetLoadFields("Table ID");
         if ADLSETable.FindSet() then
             repeat
+                LastEntryNo := ADLSETableLastTimestamp.GetDeletedLastEntryNo(ADLSETable."Table ID");
                 ADLSEDeletedRecord.SetRange("Table ID", ADLSETable."Table ID");
-                ADLSEDeletedRecord.SetFilter("Entry No.", '<=%1', ADLSETableLastTimestamp.GetDeletedLastEntryNo(ADLSETable."Table ID"));
+                ADLSEDeletedRecord.SetFilter("Entry No.", '<=%1', LastEntryNo);
                 if not ADLSEDeletedRecord.IsEmpty() then
-                    ADLSEDeletedRecord.DeleteAll(false);
+                    if ADLSEDeletedRecord.CountApprox() > 100000 then
+                        DeleteIteratively(ADLSEDeletedRecord, LastEntryNo)
+                    else
+                        ADLSEDeletedRecord.DeleteAll(false);
 
                 ADLSETableLastTimestamp.SaveDeletedLastEntryNo(ADLSETable."Table ID", 0);
 
                 Commit(); //Because of very large numbers of records, we commit after each table.
             until ADLSETable.Next() = 0;
         Message(TrackedDeletedRecordsRemovedMsg);
+    end;
+
+    local procedure DeleteIteratively(var ADLSEDeletedRecord: Record "ADLSE Deleted Record"; LastEntryNo: BigInteger)
+    var
+        Math: Codeunit Math;
+        StartEntryNo: BigInteger;
+        EndEntryNo: BigInteger;
+    begin
+        ADLSEDeletedRecord.FindFirst();
+        StartEntryNo := ADLSEDeletedRecord."Entry No.";
+
+        repeat
+            EndEntryNo := Math.Min(StartEntryNo + 100000 - 1, LastEntryNo);
+
+            ADLSEDeletedRecord.SetRange("Entry No.", StartEntryNo, EndEntryNo);
+            ADLSEDeletedRecord.DeleteAll(false);
+            Commit();
+
+            StartEntryNo := EndEntryNo + 1;
+        until StartEntryNo > LastEntryNo;
     end;
 }
